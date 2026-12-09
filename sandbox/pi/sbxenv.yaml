@@ -13,7 +13,7 @@ args:
         default: chrismrgn/new-test-project
         description: GitHub repository (owner/name) for this sandbox
     kits:
-        default: v0.1.0
+        default: v0.2.1
         description: Release of chrismrgn/agent-sandbox-kits to use (git tag)
 # Shared, pinned kits from chrismrgn/agent-sandbox-kits. Add project-only
 # kits (extra hosts, tools) as local folders, e.g. "- ../kits/my-api".

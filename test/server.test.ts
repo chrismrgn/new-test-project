@@ -37,3 +37,8 @@ test("reports health", async () => {
 test("404s unknown paths", async () => {
   assert.equal((await fetch(`${base}/nope`)).status, 404);
 });
+
+test("home page includes the theme toggle", async () => {
+  const html = await (await fetch(`${base}/`)).text();
+  assert.match(html, /<button id="theme-toggle"/);
+});

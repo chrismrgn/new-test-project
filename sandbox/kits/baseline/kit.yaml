@@ -1,0 +1,14 @@
+# syntax=docker/sandbox-kit:3
+#
+# Applies to every sandbox, whatever the project or agent.
+schemaVersion: "3"
+kind: mixin
+displayName: Baseline
+description: Blocks the agent vendor's connector proxy (mail, documents, calendars)
+capabilities:
+    - type: com.docker.sandbox/network-policy@2
+      config:
+          runtime:
+              deny:
+                  # A deny here wins over an agent kit's allow.
+                  - mcp-proxy.anthropic.com

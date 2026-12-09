@@ -1,0 +1,66 @@
+# syntax=docker/sandbox-kit:3
+#
+# Node.js and pnpm, at the versions the repo declares: Node from .node-version
+# (installed by mise, checksum-verified), pnpm from package.json "packageManager"
+# (via Corepack). No version numbers live in this kit.
+schemaVersion: "3"
+kind: mixin
+displayName: Node.js (versions from the repo)
+description: Node from .node-version via mise, pnpm from package.json packageManager via Corepack
+args:
+    mise:
+        default: "2026.12.6"
+        pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+        description: mise release used to install Node
+capabilities:
+    - type: com.docker.sandbox/network-policy@2
+      config:
+          install:
+              allow:
+                  - github.com:443
+                  - release-assets.githubusercontent.com:443
+                  - objects.githubusercontent.com:443
+                  - nodejs.org:443
+                  - registry.npmjs.org:443
+          runtime:
+              allow:
+                  - registry.npmjs.org:443
+    - type: com.docker.sandbox/lifecycle@1
+      config:
+          install:
+              - command: |
+                    set -eu
+                    v="${{ kit.args.mise }}"
+                    case "$(uname -m)" in aarch64|arm64) a=arm64 ;; *) a=x64 ;; esac
+                    f="mise-v$v-linux-$a"
+                    cd "$(mktemp -d)"
+                    curl -fsSLO "https://github.com/jdx/mise/releases/download/v$v/$f"
+                    curl -fsSL "https://github.com/jdx/mise/releases/download/v$v/SHASUMS256.txt" | sed -n "s#  \./$f\$#  $f#p" | sha256sum -c -
+                    install -m 0755 "$f" /usr/local/bin/mise
+                user: "0"
+                description: Install mise (checksum-verified)
+              - command: |
+                    set -eu
+                    src=/run/sandbox/source; [ -f "$src/.node-version" ] || src="$WORKSPACE_DIR"
+                    v=$(tr -d ' \n' < "$src/.node-version")
+                    export MISE_DATA_DIR=/usr/local/share/mise MISE_NODE_GPG_VERIFY=false MISE_USE_VERSIONS_HOST=false
+                    mise install "node@$v"
+                    ln -sf "$MISE_DATA_DIR/installs/node/$v/bin/"* /usr/local/bin/
+                    corepack enable --install-directory /usr/local/bin pnpm
+                    # Some agent images ship a root-owned ~/.cache; Corepack needs it writable.
+                    install -d -o 1000 -g 1000 /home/agent/.cache && chown -R 1000:1000 /home/agent/.cache
+                    echo 'export COREPACK_ENABLE_DOWNLOAD_PROMPT=0' >> /etc/sandbox-persistent.sh
+                    node --version
+                user: "0"
+                env: [WORKSPACE_DIR]
+                description: Install Node from the repo's .node-version and enable pnpm
+              - command: |
+                    set -eu
+                    src=/run/sandbox/source; [ -f "$src/package.json" ] || src="$WORKSPACE_DIR"
+                    pm=$(sed -n 's/.*"packageManager": *"\([^"]*\)".*/\1/p' "$src/package.json")
+                    cd "$HOME"
+                    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack install --global "$pm"
+                    pnpm --version
+                user: "1000"
+                env: [WORKSPACE_DIR]
+                description: Pre-fetch the package manager from package.json for the agent user

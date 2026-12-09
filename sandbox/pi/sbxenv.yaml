@@ -1,0 +1,53 @@
+# Pi sandbox for this repo (models via OpenRouter; set the key once with
+#   sbx secret set openrouter --sandbox new-test-project-pi).
+# From this folder (no path argument, so ~/.sbxenv.yaml is merged in):
+#   sbx env run     # check setup, create if needed, start the agent
+#   sbx env rm      # remove
+schemaVersion: "1"
+name: new-test-project-pi
+# No built-in Pi agent in sbx: start from the plain shell agent and launch pi.
+agent: shell
+entrypoint: [pi]
+args:
+    repo:
+        default: chrismrgn/new-test-project
+        description: GitHub repository (owner/name) for this sandbox
+kits:
+    - ../kits/baseline
+    - ../kits/node
+    - source: ../kits/github
+      args:
+          repo: ${{ env.args.repo }}
+    - ../kits/docker-hub
+    - ../kits/pi
+# The agent works on a private clone; fetch its work with `git fetch sandbox-new-test-project-pi`.
+workspace:
+    path: ../..
+    clone: true
+sandboxOptions:
+    cpus: 4
+    memory: 8g
+    # Only this project's skills; the Mac's shared skill store is not mounted.
+    skills: "off"
+# The project's agent skills, as plain files in sandbox/skills/, mounted
+# read-only: the agent can use them but not change them.
+additionalWorkspaces:
+    - path: ../skills
+      target: /home/agent/.pi/agent/skills
+      readOnly: true
+ports:
+    - sandbox: 3000
+      host: 3003
+      hostIP: 127.0.0.1
+# GitHub: one-hour tokens for the agent-bot App, minted on the host by each
+# developer's helper and injected by the proxy. The sandbox only sees a placeholder.
+secrets:
+    github:
+        command: "$HOME/.config/agent-bot/bin/agent-bot-token ${{ env.args.repo }}"
+# Runs on the host before the sandbox is created: refuse to start on a
+# machine whose sbx settings would weaken the sandbox.
+lifecycle:
+    initialize:
+        - name: preflight
+          timeout: 60s
+          command: sh ../preflight.sh "${{ env.args.repo }}"

@@ -1,0 +1,37 @@
+# syntax=docker/sandbox-kit:3
+#
+# GitHub access for one repository: git over HTTPS and the API for that repo
+# only. The agent-bot App token is injected by the proxy (see sbxenv.yaml secrets).
+schemaVersion: "3"
+kind: mixin
+displayName: GitHub (one repository)
+description: Git and API access to a single GitHub repository, over HTTPS
+args:
+    repo:
+        required: true
+        pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+        description: GitHub repository (owner/name) the agent may push agent/* branches to and open PRs on
+capabilities:
+    - type: com.docker.sandbox/network-policy@2
+      config:
+          runtime:
+              allow:
+                  - hosts: [github.com]
+                    methods: [GET, POST]
+                    paths: ["/${{ kit.args.repo }}.git/**"]
+                  - hosts: [api.github.com]
+                    methods: [ANY]
+                    paths: ["/repos/${{ kit.args.repo }}/**"]
+                  # GraphQL (gh pr create) can't be path-limited; the App token only covers this repo.
+                  - hosts: [api.github.com]
+                    methods: [POST]
+                    paths: ["/graphql"]
+    - type: com.docker.sandbox/lifecycle@1
+      config:
+          install:
+              # The sandbox may reset origin to the host's SSH URL; SSH is blocked.
+              - command: >-
+                    git config --global url."https://github.com/".insteadOf "git@github.com:" &&
+                    git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
+                user: "1000"
+                description: Route GitHub git traffic over HTTPS

@@ -56,15 +56,12 @@ Log in once per agent:
 
 | Path | What |
 |---|---|
-| `claude/`, `codex/`, `pi/` | One `sbxenv.yaml` per agent: which kits, the repo, resources, ports, secrets |
-| `kits/baseline/` | Blocks the agent vendor's connector proxy |
-| `kits/github/` | Git and API access to this one repo, over HTTPS |
-| `kits/node/` | Node from `.node-version` (mise) and pnpm from `package.json` `packageManager` (Corepack). No versions in the kit |
-| `kits/docker-hub/` | Docker Hub image pulls |
-| `kits/pi/` | Pi from npm, with an OpenRouter key injected by the proxy |
-| `skills/` | Agent skills, mounted read-only |
+| `claude/`, `codex/`, `pi/` | One `sbxenv.yaml` per agent: the repo, the pinned kits release, resources, ports, secrets |
+| `skills/` | This project's agent skills (`<name>/SKILL.md`), mounted read-only |
 | `preflight.sh` | Host-side setup check, run before every create |
 | `agent.sh` | The wrapper behind the `pnpm agent:*` scripts |
+
+The kits themselves (baseline, GitHub, Node, Docker Hub, Pi) come from `chrismrgn/agent-sandbox-kits` at the tag in each env file's `args.kits`.
 
 ## Get the agent's work back
 

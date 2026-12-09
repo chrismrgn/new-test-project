@@ -1,0 +1,80 @@
+# syntax=docker/sandbox-kit:3
+#
+# Project baseline for this repo's sandboxes: Node 24 and pnpm, the npm
+# registry, this repo on GitHub (and nothing else there), the agent vendor's
+# connector proxy blocked. Add it to any agent
+# with `kits: [./kit]` in sbxenv.yaml or `--kit ./sandbox/kit`.
+schemaVersion: "3"
+kind: mixin
+displayName: Project baseline (Node 24, pnpm, GitHub repo)
+description: Node.js 24 with pnpm, npm registry, this GitHub repo only, vendor connector proxy blocked
+provides: ["node@24.24.0", "pnpm@12.28.0"]
+args:
+    repo:
+        required: true
+        pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+        description: GitHub repository (owner/name) the agent may push agent/* branches to and open PRs on
+capabilities:
+    - type: com.docker.sandbox/network-policy@2
+      config:
+          # Only while the sandbox is being created: fetch Node and pnpm.
+          install:
+              allow:
+                  - nodejs.org:443
+                  - registry.npmjs.org:443
+          # While the agent runs.
+          runtime:
+              allow:
+                  - registry.npmjs.org:443
+                  # Git over HTTPS for this repo only (clone, fetch, push).
+                  - hosts: [github.com]
+                    methods: [GET, POST]
+                    paths: ["/${{ kit.args.repo }}.git/**"]
+                  # REST API for this repo only (pull requests, comments).
+                  - hosts: [api.github.com]
+                    methods: [ANY]
+                    paths: ["/repos/${{ kit.args.repo }}/**"]
+                  # GraphQL (gh pr create). Not path-limited; the injected
+                  # App token only covers this repo.
+                  - hosts: [api.github.com]
+                    methods: [POST]
+                    paths: ["/graphql"]
+              deny:
+                  # The vendor connector proxy (mail, documents, calendars).
+                  # A deny here wins over the agent kit's allow.
+                  - mcp-proxy.anthropic.com
+    - type: com.docker.sandbox/lifecycle@1
+      config:
+          install:
+              - command: |
+                    set -eu
+                    NODE_VERSION=24.24.0
+                    case "$(uname -m)" in
+                      aarch64|arm64) ARCH=arm64 ;;
+                      x86_64|amd64) ARCH=x64 ;;
+                      *) echo "unsupported arch $(uname -m)" >&2; exit 1 ;;
+                    esac
+                    TARBALL="node-v${NODE_VERSION}-linux-${ARCH}.tar.gz"
+                    tmp=$(mktemp -d)
+                    cd "$tmp"
+                    curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/${TARBALL}"
+                    curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt" | grep " ${TARBALL}\$" | sha256sum -c -
+                    tar -xzf "$TARBALL" -C /usr/local --strip-components=1 --no-same-owner
+                    cd /
+                    rm -rf "$tmp"
+                    corepack enable pnpm
+                    echo 'export COREPACK_ENABLE_DOWNLOAD_PROMPT=0' >> /etc/sandbox-persistent.sh
+                    node --version
+                user: "0"
+                description: Install Node.js 24 (checksum-verified) and enable pnpm via Corepack
+              - command: |
+                    set -eu
+                    cd "$HOME"
+                    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack install --global pnpm@12.28.0
+                    pnpm --version
+                    # The sandbox may reset origin to the host's SSH URL on start;
+                    # SSH is blocked, so always talk to GitHub over HTTPS.
+                    git config --global url."https://github.com/".insteadOf "git@github.com:"
+                    git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
+                user: "1000"
+                description: Pre-fetch pnpm 12.28.0 and route GitHub git traffic over HTTPS
